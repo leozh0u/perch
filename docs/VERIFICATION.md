@@ -149,3 +149,9 @@ Fullscreen uses the same macOS window and renderer. The window fills the display
 Public YouTube played at 1.5× with ad blocking enabled on 30 November 2026. The app blocked requests to `googleads.g.doubleclick.net` and `static.doubleclick.net`, then sustained playback and passed the mute/unmute check. The updated player-guide screenshot comes from this run. The post-ad restoration test used the local fixture, since a live YouTube ad break did not occur during the check.
 
 Electron was updated to 44.11.6 and the updated lockfile passed `npm audit` with zero reported vulnerabilities.
+
+## 0.1.9 rapid hide and show
+
+An explicitly hidden player can still report native keyboard focus briefly. The shortcut now checks the player's visibility intent first. The Electron regression injects stale focus and exercises repeated hide and reveal, including from fullscreen, with playback still running after the reveal.
+
+All 19 Electron workflows and seven unit groups passed on Apple Silicon macOS 26.6.2. Formatting and the dependency audit passed. The installed bundle matches the packaged ASAR and passes strict signature verification. The 0.1.9 Apple Silicon ZIP SHA-256 is `2960d5a00920fd8f873c1b310c8be6e7504484efe7956693ae45c42f774593d4`.

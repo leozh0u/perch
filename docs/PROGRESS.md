@@ -177,4 +177,5 @@ Verified the current GitHub release/asset is 0.1.7, its download returns HTTP 20
 - Ad reset: reproduced the same-element speed and mute reset on 0.1.7 with an Electron fixture. The fix keeps content preferences through both YouTube ad markers and a delayed site reset after Skip.
 - Fullscreen: the same macOS panel fills the display and returns to its floating bounds and pin setting. A visible icon, F and Esc control the mode.
 - Ad blocking: dedicated ad requests are blocked by default in Perch's media session. Settings can turn it off. Actual ads that load keep their native controls.
-- Delivery: full regression suite, public-site check, install, concise guide and published download in progress.
+- The public 0.1.8 preview and its CI passed. The final shortcut check caught a rapid-toggle race. A hidden panel could still report native focus, so another Option+Space press hid it again.
+- 0.1.9 uses the recorded window visibility intent to reject stale focus from a hidden player. All 19 Electron workflows, seven unit groups, formatting and the dependency audit pass. Public YouTube played at 1.5× with ad filtering on. The concise README retains the supplied desktop image, and the usage guide has a current player capture. The signed 0.1.9 bundle is installed.

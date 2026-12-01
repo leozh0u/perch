@@ -135,7 +135,7 @@ function togglePlayers() {
   if (
     !(process.platform === 'darwin' && app.isHidden()) &&
     [...players.values()].some(
-      (session) => session.win.isFocused() || (session.shown && session.visibility !== 'hidden'),
+      (session) => session.shown && (session.win.isFocused() || session.visibility !== 'hidden'),
     )
   ) {
     for (const session of players.values()) hidePlayer(session);

@@ -1203,8 +1203,17 @@ try {
           globalThis.recoveredShortcutCallbacks = callbacks;
           if (process.platform === 'darwin') app.hide();
         });
-        const toggle = async () => {
-          await shortcuts.evaluate(() => globalThis.recoveredShortcutCallbacks['Alt+Space']());
+        const toggle = async (staleFocus = false) => {
+          await shortcuts.evaluate(({ BrowserWindow }, staleFocus) => {
+            const win = BrowserWindow.getAllWindows()[0];
+            const isFocused = win.isFocused;
+            if (staleFocus) win.isFocused = () => true;
+            try {
+              globalThis.recoveredShortcutCallbacks['Alt+Space']();
+            } finally {
+              win.isFocused = isFocused;
+            }
+          }, staleFocus);
           return shortcuts.evaluate(({ BrowserWindow, app }) => {
             const win = BrowserWindow.getAllWindows()[0];
             return {
@@ -1225,7 +1234,7 @@ try {
         }
         if (process.platform === 'darwin') {
           const floating = { visible: true, fullscreen: false, appHidden: false };
-          assert.deepEqual(await toggle(), floating);
+          assert.deepEqual(await toggle(true), floating, 'A hidden window can report stale focus');
           await home.locator('#links').fill(`${base}/first`);
           await home.getByRole('button', { name: 'Play', exact: true }).click();
           await home.waitForFunction(() => document.querySelector('video')?.currentTime > 0);

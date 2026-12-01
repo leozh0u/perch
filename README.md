@@ -4,7 +4,7 @@
 
 A free floating video player for macOS. Paste a YouTube link and watch beside your work.
 
-**[Download for Apple Silicon](https://github.com/leozh0u/perch/releases/download/v0.1.8/Perch-mac-arm64.zip)** · [All releases](https://github.com/leozh0u/perch/releases) · [Report a bug](https://github.com/leozh0u/perch/issues/new/choose)
+**[Download for Apple Silicon](https://github.com/leozh0u/perch/releases/download/v0.1.9/Perch-mac-arm64.zip)** · [All releases](https://github.com/leozh0u/perch/releases) · [Report a bug](https://github.com/leozh0u/perch/issues/new/choose)
 
 Requires macOS 13 or later and an Apple Silicon Mac (M1 or newer). No account, subscription, API key or browser extension needed by Perch.
 
