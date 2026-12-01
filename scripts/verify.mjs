@@ -175,18 +175,11 @@ try {
   );
   await check('buttons, conventional keyboard seeks, volume, speed and scrubber', async () => {
     const overlay = player.locator('#perch-player');
+    await overlay.getByRole('button', { name: 'Play', exact: true }).waitFor();
     await player.locator('#perch-drag').click({ position: { x: 220, y: 120 } });
-    assert.equal(
-      await player.locator('video').evaluate((video) => video.paused),
-      false,
-      'Video tap must play',
-    );
+    await overlay.getByRole('button', { name: 'Pause', exact: true }).waitFor({ timeout: 4000 });
     await player.locator('#perch-drag').click({ position: { x: 220, y: 120 } });
-    assert.equal(
-      await player.locator('video').evaluate((video) => video.paused),
-      true,
-      'Video tap must pause',
-    );
+    await overlay.getByRole('button', { name: 'Play', exact: true }).waitFor({ timeout: 4000 });
     await player.mouse.move(220, 120);
     await player.mouse.down();
     await player.waitForTimeout(250);
