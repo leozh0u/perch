@@ -171,3 +171,10 @@ Request audit: immediate audio/video stop is complete. The reproduced visibility
 Leo requested a simple, concise, current README after asking how to launch Perch. Reduced the front page from 1,883 to 615 whitespace-delimited words, retained his desktop screenshot and licence credits, and kept install/launch, main controls, queue/two-player basics, motivation and preview limits. It now explicitly distinguishes Command+Space to launch through Spotlight from Option+Space, which only works while Perch is running. Detailed controls/queue behaviour moved to docs/USAGE.md; architecture moved to CONTRIBUTING.md.
 
 Verified the current GitHub release/asset is 0.1.7, its download returns HTTP 200, local documentation links/images/anchors resolve, and Apple's first-open steps remain current. No runtime, package or installed-app changes; no app tests or UI playback were needed for this documentation-only change. Changes are committed and pushed as verified leozh0u. Public GitHub HTML readback confirms the launch steps, screenshot, 0.1.7 download and linked guides render in the README. Documentation-only request complete.
+
+## 0.1.8 playback settings, fullscreen and ad blocking
+
+- Ad reset: reproduced the same-element speed and mute reset on 0.1.7 with an Electron fixture. The fix keeps content preferences through both YouTube ad markers and a delayed site reset after Skip.
+- Fullscreen: the same macOS panel fills the display and returns to its floating bounds and pin setting. A visible icon, F and Esc control the mode.
+- Ad blocking: dedicated ad requests are blocked by default in Perch's media session. Settings can turn it off. Actual ads that load keep their native controls.
+- Delivery: full regression suite, public-site check, install, concise guide and published download in progress.

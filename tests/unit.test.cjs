@@ -9,6 +9,7 @@ const {
   addItems,
   recoverBounds,
   timeLabel,
+  isAdRequest,
 } = require('../src/core.cjs');
 const { createStore } = require('../src/store.cjs');
 
@@ -75,16 +76,20 @@ test('persist local state and recover safely from invalid records or damaged JSO
     const store = createStore(dir);
     assert.equal(store.state.pinned, false);
     assert.equal(store.state.allowTwo, false);
+    assert.equal(store.state.blockAds, true);
+    store.state.blockAds = false;
     store.state.queue = addItems([], ['https://example.com/video']);
     store.state.currentId = store.state.queue[0].id;
     store.save();
     assert.equal(createStore(dir).state.currentId, store.state.currentId);
+    assert.equal(createStore(dir).state.blockAds, false);
     fs.writeFileSync(
       path.join(dir, 'perch-state.json'),
       JSON.stringify({ queue: [{ id: 'bad', url: 'file:///private' }], currentId: 'bad' }),
     );
     assert.deepEqual(createStore(dir).state.queue, []);
     assert.equal(createStore(dir).state.currentId, null);
+    assert.equal(createStore(dir).state.blockAds, true);
     for (const root of [null, [], 42, 'text', true]) {
       fs.writeFileSync(path.join(dir, 'perch-state.json'), JSON.stringify(root));
       assert.deepEqual(createStore(dir).state.queue, []);
@@ -94,6 +99,28 @@ test('persist local state and recover safely from invalid records or damaged JSO
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+test('block known ad requests while allowing YouTube playback requests', () => {
+  for (const url of [
+    'https://googleads.g.doubleclick.net/pagead/ads',
+    'https://pagead2.googlesyndication.com/pagead/ads',
+    'https://www.googleadservices.com/pagead/conversion',
+    'https://www.youtube.com/pagead/ad',
+    'https://www.youtube.com/api/stats/ads?id=123',
+    'https://www.youtube.com/get_midroll_info?video_id=123',
+    'https://r1.googlevideo.com/videoplayback?source=dclk_video_ads',
+  ])
+    assert.equal(isAdRequest(url), true, url);
+  for (const url of [
+    'https://www.youtube.com/watch?v=123',
+    'https://www.youtube.com/youtubei/v1/player',
+    'https://r1.googlevideo.com/videoplayback?source=youtube',
+    'https://r1.googlevideo.com/videoplayback?source=youtube&note=dclk_video_ads',
+    'https://example.com/pagead/ad',
+    'https://fake-doubleclick.net/pagead/ads',
+    'https://www.youtube.com/api/stats/adslayout',
+  ])
+    assert.equal(isAdRequest(url), false, url);
 });
 test('time formatting handles hours and unknown durations', () => {
   assert.equal(timeLabel(80), '1:20');

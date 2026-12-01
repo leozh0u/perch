@@ -67,6 +67,9 @@ document.querySelector('#settings-button').addEventListener('click', () => {
 document
   .querySelector('#allow-two')
   .addEventListener('change', (event) => api.action('allowTwo', event.target.checked));
+document
+  .querySelector('#block-ads')
+  .addEventListener('change', (event) => api.action('blockAds', event.target.checked));
 document.querySelector('#help-button').addEventListener('click', (event) => {
   const panel = document.querySelector('#help');
   panel.hidden = !panel.hidden;
@@ -252,6 +255,7 @@ function render(state) {
   if (!state) return;
   document.querySelector('#auto-next').checked = state.autoNext;
   document.querySelector('#allow-two').checked = state.allowTwo;
+  document.querySelector('#block-ads').checked = state.blockAds;
   document.querySelector('#queue-count').textContent = state.queue.length
     ? String(state.queue.length)
     : '';

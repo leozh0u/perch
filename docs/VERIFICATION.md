@@ -139,3 +139,13 @@ Per Leo's request the audible process was terminated; no saved video was restart
 Installed/release ASAR runtime matches source, signature and production fuse checks pass. ZIP SHA-256: `e4d8748276486ddaab622de1654cd2b83b254769c4740c6977981ff0513cea3d`.
 
 The [0.1.7 preview](https://github.com/leozh0u/perch/releases/tag/v0.1.7) is public. GitHub’s ZIP digest matches the checksum above; [CI 38840241262](https://github.com/leozh0u/perch/actions/runs/38840241262) passed for source `217efb803c2f0252b88d430300a20160a977c20a`. Perch was verified closed after testing, as requested.
+
+## 0.1.8 playback settings, fullscreen and ad blocking
+
+The Electron ad fixture reproduces the earlier reset on the same video element. It exercises both YouTube ad markers, native click and Space activation on Skip, and a second property reset after the ad marker clears. The checks cover speed, volume and both mute states, as well as pause, queue and resume position. A separate preroll fixture delays content loading after the ad marker clears.
+
+Fullscreen uses the same macOS window and renderer. The window fills the display, then returns to the exact floating bounds and pin setting. The fixture checks the fullscreen icon, F and Esc. The ad filter check confirms that the media session cancels an ad request by default and that Settings can turn blocking off and on.
+
+Public YouTube played at 1.5× with ad blocking enabled on 30 November 2026. The app blocked requests to `googleads.g.doubleclick.net` and `static.doubleclick.net`, then sustained playback and passed the mute/unmute check. The updated player-guide screenshot comes from this run. The post-ad restoration test used the local fixture, since a live YouTube ad break did not occur during the check.
+
+Electron was updated to 44.11.6 and the updated lockfile passed `npm audit` with zero reported vulnerabilities.

@@ -16,7 +16,9 @@ Duplicate links are merged, and a batch with an invalid link is rejected before 
 
 Drag anywhere on the video or the empty parts of its overlay using a mouse or trackpad. A quick click plays or pauses; holding or moving starts a drag. Buttons, sliders and menus keep their normal actions. Drag a window edge or corner to resize it. The player keeps a 16:9 shape and a minimum size of 320 × 180 points. It starts unpinned. Click the pin button to keep it above other apps. It follows desktop Spaces; enable the pin to keep it above other apps, including fullscreen apps.
 
-During a YouTube ad, the site's own controls handle Skip and playback. Click Skip when YouTube makes it available. Drag Perch's title bar to move it during an ad; video-wide dragging and Perch's bottom controls return when the ad ends.
+Click the **fullscreen** icon in the hover controls or press **F**. Press **F** or **Esc** to return to the same floating size and position. Hiding the player with **Option+Space** returns it to floating size while playback continues.
+
+**Block ads** is on by default in **Settings** and filters known ad requests inside Perch. Some YouTube ads can still play. Click the site's **Skip** button when it becomes available. Use the title bar to drag the player during an ad. The video's speed, volume and mute setting return after the ad. If a video has trouble loading, turn off **Block ads** and reopen it.
 
 **Option+Space** hides or shows all player windows. Revealing brings the player forward and focuses it, without changing your pin setting. It keeps video and audio running, including when auto-next changes videos. The close button pauses playback; with two players open, it closes that player and frees the slot. The last player stays available from the menu bar. **Command+Q** quits and stops playback.
 
@@ -40,6 +42,7 @@ Playback keys apply to the focused player. They do not intercept typing in other
 | Up / Down | Increase / decrease volume |
 | M | Mute / unmute focused player |
 | C | Toggle captions, when available |
+| F / Esc | Toggle fullscreen / exit fullscreen |
 | Option+M | Mute / unmute all players from any app |
 | Command+Shift+Right / Left | Next / previous queued video |
 | Command+O | Open queue and links |

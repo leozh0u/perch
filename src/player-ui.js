@@ -44,6 +44,8 @@ export function createPlayerUI(onAction) {
   const queueButton = button(top, 'queue', 'Open queue', 'queue', 'Queue / Open links (⌘O)');
   queueButton.className = 'queue-button';
   make('span', 'queue-label', queueButton).textContent = '0';
+  const fullscreen = button(top, 'fullscreen', 'Fullscreen', 'size', 'Fullscreen (F)');
+  fullscreen.setAttribute('aria-pressed', 'false');
   button(top, 'hide', 'Pause and hide', 'close');
   make('div', 'video-missing', panel);
   make('div', 'badge', panel, { role: 'status' });
@@ -101,7 +103,9 @@ export function createPlayerUI(onAction) {
     'position:fixed;inset:0;z-index:2147483646;touch-action:none;user-select:none;outline:none;';
   document.documentElement.append(dragHandle);
   host.style.userSelect = 'none';
-  let gesture, holdTimer;
+  let gesture,
+    holdTimer,
+    fullscreenActive = false;
   const isControl = (event) =>
     event
       .composedPath()
@@ -112,6 +116,7 @@ export function createPlayerUI(onAction) {
     if (!gesture || gesture.dragging) return;
     gesture.dragging = true;
     clearTimeout(holdTimer);
+    if (fullscreenActive) return;
     dragHandle.style.cursor = 'grabbing';
     onAction('drag', { phase: 'start', x: gesture.x, y: gesture.y });
   };
@@ -134,7 +139,8 @@ export function createPlayerUI(onAction) {
     (event) => {
       if (!gesture || event.pointerId !== gesture.id || !event.isTrusted) return;
       if (Math.hypot(event.screenX - gesture.x, event.screenY - gesture.y) >= 5) startDrag();
-      if (gesture.dragging) onAction('drag', { phase: 'move', x: event.screenX, y: event.screenY });
+      if (gesture.dragging && !fullscreenActive)
+        onAction('drag', { phase: 'move', x: event.screenX, y: event.screenY });
     },
     true,
   );
@@ -145,8 +151,9 @@ export function createPlayerUI(onAction) {
     clearTimeout(holdTimer);
     dragHandle.style.cursor = '';
     if (dragHandle.hasPointerCapture(previous.id)) dragHandle.releasePointerCapture(previous.id);
-    if (previous.dragging) onAction('drag', { phase: 'end' });
-    else if (tap) onAction('toggle');
+    if (previous.dragging) {
+      if (!fullscreenActive) onAction('drag', { phase: 'end' });
+    } else if (tap) onAction('toggle');
   };
   document.addEventListener(
     'pointerup',
@@ -240,6 +247,14 @@ export function createPlayerUI(onAction) {
   let chapterSignature;
   function update(state) {
     const video = state.video;
+    if (fullscreenActive !== Boolean(state.fullscreen)) {
+      fullscreenActive = Boolean(state.fullscreen);
+      const label = fullscreenActive ? 'Exit fullscreen' : 'Fullscreen';
+      fullscreen.setAttribute('aria-label', label);
+      fullscreen.setAttribute('aria-pressed', String(fullscreenActive));
+      fullscreen.title = fullscreenActive ? 'Exit fullscreen (F or Esc)' : 'Fullscreen (F)';
+      fullscreen.replaceChildren(iconNode(fullscreenActive ? 'exitFullscreen' : 'size'));
+    }
     const chapters = state.chapters || [];
     const signatureChapters = JSON.stringify([
       chapters,

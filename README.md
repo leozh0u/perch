@@ -4,7 +4,7 @@
 
 A free floating video player for macOS. Paste a YouTube link and watch beside your work.
 
-**[Download for Apple Silicon](https://github.com/leozh0u/perch/releases/download/v0.1.7/Perch-mac-arm64.zip)** · [All releases](https://github.com/leozh0u/perch/releases) · [Report a bug](https://github.com/leozh0u/perch/issues/new/choose)
+**[Download for Apple Silicon](https://github.com/leozh0u/perch/releases/download/v0.1.8/Perch-mac-arm64.zip)** · [All releases](https://github.com/leozh0u/perch/releases) · [Report a bug](https://github.com/leozh0u/perch/issues/new/choose)
 
 Requires macOS 13 or later and an Apple Silicon Mac (M1 or newer). No account, subscription, API key or browser extension needed by Perch.
 
@@ -18,7 +18,7 @@ Requires macOS 13 or later and an Apple Silicon Mac (M1 or newer). No account, s
 
 This preview is ad-hoc signed, not Apple Developer ID signed or notarised. If macOS blocks it and you trust the download, try opening it once, then use **System Settings > Privacy & Security > Open Anyway**. See [Apple's first-open guide](https://support.apple.com/en-us/102445).
 
-Perch lives in the **top menu bar**, with no Dock icon. **Option+Space only works while Perch is running**; it does not launch the app. Reopening Perch reveals the existing player. A fresh launch shows the link field rather than starting playback.
+Perch lives in the **menu bar**. **Option+Space** hides or shows it while it’s running. Reopening Perch reveals the existing player. A fresh launch opens the link field.
 
 To update, quit Perch and replace the app in Applications with the new download. There is no automatic updater.
 
@@ -28,7 +28,7 @@ To update, quit Perch and replace the app in Applications with the new download.
 2. **Tap the video** to pause or resume. **Hold or drag** outside buttons and sliders to move it; drag an edge or corner to resize.
 3. Click the **pin** to stay above other apps. Perch starts unpinned.
 
-Hover for playback, timeline, volume and speed controls. **CC** toggles captions when available; a chapter menu appears when YouTube provides chapters.
+Hover for playback controls and the **fullscreen** button. **CC** and the chapter menu are available when the video supports them.
 
 Open the **queue** with **Command+O**. Paste multiple links, one per line; **Add to queue** keeps the current video playing. Drag rows to reorder, or click one to play it. For two simultaneous videos, enable **Settings > Allow two players**. It is off by default.
 
@@ -40,6 +40,7 @@ Open the **queue** with **Command+O**. Paste multiple links, one per line; **Add
 | Left / Right | Back/forward 5 seconds |
 | J / L | Back/forward 10 seconds |
 | M / C | Mute / toggle captions |
+| F / Esc | Toggle fullscreen / exit fullscreen |
 | Command+Q | Quit and stop playback |
 
 Option+Space and Option+M work from other apps. Playback keys need the player focused. The player's close button stops its playback; hiding with Option+Space keeps it running.
@@ -52,7 +53,9 @@ I was practising on Zetamac while listening to a video and wanted to watch it in
 
 ## Limits and development
 
-This is a preview. YouTube playback can be intermittent, and site changes can affect controls. Ads and source restrictions still apply. Other HTML video pages are best effort; the download does not support Intel Macs, Windows or Linux.
+**Block ads** is on by default in **Settings**. Some YouTube ads may still play. Perch restores your speed, volume and mute settings after an ad. If a video has trouble loading, try turning off ad blocking.
+
+This is a preview. YouTube playback can be intermittent, and site changes can affect controls. Other HTML video pages are best effort. The download supports Apple Silicon Macs.
 
 Queue and settings stay on your Mac. Perch adds no analytics or backend; video sites receive normal playback traffic. See [build-specific verification](docs/VERIFICATION.md), [build and architecture](CONTRIBUTING.md) or [security reporting](SECURITY.md).
 

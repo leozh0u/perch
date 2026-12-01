@@ -20,6 +20,7 @@ export const paths = {
   perch:
     '<path d="M5 16V5h11v2M5 16h15M7 16l-2 5m13-5 2 5M9 7h9a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" stroke-width="1.4"/><path d="m12 9 4 2-4 2z" fill="currentColor" stroke="none"/>',
   size: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
+  exitFullscreen: '<path d="M3 8h5V3m13 5h-5V3M3 16h5v5m13-5h-5v5"/>',
 };
 export const icon = (name) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.play}</svg>`;

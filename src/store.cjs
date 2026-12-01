@@ -40,6 +40,7 @@ function createStore(directory, allowLocal = false) {
     volume: Number.isFinite(restored.volume) ? Math.max(0, Math.min(1, restored.volume)) : 1,
     rate: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(restored.rate) ? restored.rate : 1,
     autoNext: restored.autoNext !== false,
+    blockAds: restored.blockAds !== false,
     allowTwo: restored.allowTwo === true,
   };
   function save() {

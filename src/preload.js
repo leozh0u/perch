@@ -36,7 +36,8 @@ if (location.href.split('?')[0] === trustedURL) {
     generation = -1,
     error = null,
     restored = false,
-    positionRestored = false;
+    positionRestored = false,
+    preroll = false;
   let desiredVolume = 1,
     desiredRate = 1,
     desiredMuted = false,
@@ -45,14 +46,14 @@ if (location.href.split('?')[0] === trustedURL) {
   let videoEvents,
     lastProgress = Date.now();
   let captionTrack;
+  let moviePlayer;
+  const isAd = () => Boolean(moviePlayer?.matches('.ad-showing,.ad-interrupting'));
+  let wasAd = false;
+  const adObserver = new MutationObserver(() => {
+    if (isAd() !== wasAd) publish();
+  });
   function chapters() {
-    if (
-      !video ||
-      !Number.isFinite(video.duration) ||
-      !video.seekable.length ||
-      document.querySelector('#movie_player.ad-showing,#movie_player.ad-interrupting')
-    )
-      return [];
+    if (!video || !Number.isFinite(video.duration) || !video.seekable.length || isAd()) return [];
     const found = new Map();
     const currentId = new URL(location.href).searchParams.get('v');
     for (const node of [...document.querySelectorAll('ytd-macro-markers-list-item-renderer')].slice(
@@ -74,8 +75,7 @@ if (location.href.split('?')[0] === trustedURL) {
     return [...found.values()].sort((a, b) => a.start - b.start).slice(0, 200);
   }
   function captions() {
-    if (!video || document.querySelector('#movie_player.ad-showing,#movie_player.ad-interrupting'))
-      return { available: false, enabled: false };
+    if (!video || isAd()) return { available: false, enabled: false };
     const button = document.querySelector('#movie_player .ytp-subtitles-button');
     if (button)
       return {
@@ -98,9 +98,17 @@ if (location.href.split('?')[0] === trustedURL) {
   }
   const action = (name, value) => {
     if (
-      ['queue', 'hide', 'pin', 'external', 'next', 'previous', 'retry', 'size', 'drag'].includes(
-        name,
-      )
+      [
+        'queue',
+        'hide',
+        'pin',
+        'external',
+        'next',
+        'previous',
+        'retry',
+        'fullscreen',
+        'drag',
+      ].includes(name)
     ) {
       ipcRenderer.send('player-action', name, value);
       return;
@@ -113,9 +121,9 @@ if (location.href.split('?')[0] === trustedURL) {
     }
     if (name === 'setMuted') {
       desiredMuted = Boolean(value);
+      if (!desiredMuted && desiredVolume === 0) desiredVolume = audibleVolume;
       if (video) {
-        if (video.volume > 0) audibleVolume = video.volume;
-        if (!desiredMuted && video.volume === 0) video.volume = desiredVolume = audibleVolume;
+        if (!desiredMuted && video.volume === 0) video.volume = desiredVolume;
         video.muted = desiredMuted;
       }
       ui?.toast(desiredMuted ? 'Muted' : 'Unmuted');
@@ -209,6 +217,7 @@ if (location.href.split('?')[0] === trustedURL) {
       error,
       title: title(),
       pinned: state.pinned,
+      fullscreen: state.fullscreen,
       multiplePlayers: state.players?.length > 1,
       queueCount: state.queue?.length,
       captions: captions(),
@@ -217,7 +226,10 @@ if (location.href.split('?')[0] === trustedURL) {
       hasNext: index >= 0 && state.queue.slice(index + 1).some(available),
     });
   }
-  function publish() {
+  function publish(mediaReady = false) {
+    const ad = isAd();
+    wasAd = ad;
+    restore(ad, mediaReady);
     render();
     if (generation < 0) return;
     ipcRenderer.send('media-state', {
@@ -226,7 +238,8 @@ if (location.href.split('?')[0] === trustedURL) {
       currentTime: video?.currentTime || 0,
       duration: video?.duration || 0,
       paused: video?.paused ?? true,
-      muted: video?.muted ?? desiredMuted,
+      muted: desiredMuted,
+      positionPending: ad || !positionRestored,
       loading: !video || video.readyState < 2,
       seekable: Boolean(video?.seekable.length),
       error:
@@ -234,25 +247,36 @@ if (location.href.split('?')[0] === trustedURL) {
         (video?.error
           ? 'This video could not play. Try another link or open it in your browser.'
           : null),
-      volume: video?.volume,
-      rate: video?.playbackRate,
+      volume: desiredVolume,
+      rate: desiredRate,
     });
   }
-  function restore() {
-    if (!video || !init || restored || video.readyState < 1) return;
+  function restore(ad, mediaReady) {
+    if (!video || !init || video.readyState < 1) return;
+    if (ad && !positionRestored) preroll = true;
+    // YouTube reuses the video for ads and can reset its properties again as content loads.
+    if (!ad) {
+      if (!restored || video.closest('#movie_player')) {
+        if (video.volume !== desiredVolume) video.volume = desiredVolume;
+        if (video.muted !== desiredMuted) video.muted = desiredMuted;
+        if (video.playbackRate !== desiredRate) video.playbackRate = desiredRate;
+      } else {
+        desiredVolume = video.volume;
+        desiredMuted = video.muted;
+        desiredRate = video.playbackRate;
+      }
+      if (desiredVolume > 0) audibleVolume = desiredVolume;
+      // The ad marker can clear before the content video is ready.
+      if (!positionRestored && (!preroll || mediaReady)) {
+        if (!init.resumeAt) positionRestored = true;
+        else if (Number.isFinite(video.duration) && video.seekable.length) {
+          video.currentTime = Math.min(init.resumeAt, Math.max(0, video.duration - 1));
+          positionRestored = true;
+        }
+      }
+    }
+    if (restored) return;
     restored = true;
-    if (desiredVolume > 0) audibleVolume = desiredVolume;
-    video.volume = desiredVolume;
-    video.muted = desiredMuted;
-    video.playbackRate = desiredRate;
-    if (
-      !positionRestored &&
-      init.resumeAt > 0 &&
-      Number.isFinite(video.duration) &&
-      video.seekable.length
-    )
-      video.currentTime = Math.min(init.resumeAt, Math.max(0, video.duration - 1));
-    positionRestored = true;
     if (requestedPause) video.pause();
     else
       video.play().catch(() => {
@@ -270,7 +294,14 @@ if (location.href.split('?')[0] === trustedURL) {
     }, 18000);
   }
   function findVideo() {
-    const youtubeVideo = document.querySelector('#movie_player video.html5-main-video');
+    const nextPlayer = document.getElementById('movie_player');
+    if (nextPlayer !== moviePlayer) {
+      adObserver.disconnect();
+      moviePlayer = nextPlayer;
+      if (moviePlayer) adObserver.observe(moviePlayer, { attributeFilter: ['class'] });
+      if (isAd() !== wasAd) publish();
+    }
+    const youtubeVideo = moviePlayer?.querySelector('video.html5-main-video');
     const candidates = [...document.querySelectorAll('video')];
     const next =
       youtubeVideo ||
@@ -322,17 +353,14 @@ if (location.href.split('?')[0] === trustedURL) {
     ])
       listen(event, () => {
         if (event === 'play' && requestedPause) next.pause();
-        restore();
-        publish();
+        publish(event === 'loadedmetadata' || event === 'canplay');
       });
     listen('ended', () => {
       publish();
       // YouTube uses the same media element for ads. Only advance for the content video.
-      if (!document.querySelector('.ad-showing,.ad-interrupting'))
-        ipcRenderer.send('media-ended', generation);
+      if (!isAd()) ipcRenderer.send('media-ended', generation);
     });
-    restore();
-    publish();
+    publish(true);
   }
   ipcRenderer.on('media-command', (_event, payload) => action(payload.command, payload.value));
   ipcRenderer.on('perch-state', (_event, next) => {
@@ -350,7 +378,6 @@ if (location.href.split('?')[0] === trustedURL) {
     desiredMuted = Boolean(next.muted);
     requestedPause = next.autoplay === false;
     if (next.media?.error) error = next.media.error;
-    restore();
     publish();
   });
   window.addEventListener(
@@ -368,7 +395,6 @@ if (location.href.split('?')[0] === trustedURL) {
       });
       timer = setInterval(() => {
         findVideo();
-        restore();
         if (video?.readyState >= 2) {
           lastProgress = Date.now();
           error = null;
@@ -383,6 +409,7 @@ if (location.href.split('?')[0] === trustedURL) {
         'pagehide',
         () => {
           observer.disconnect();
+          adObserver.disconnect();
           clearInterval(timer);
           clearTimeout(missingTimer);
         },
@@ -393,11 +420,20 @@ if (location.href.split('?')[0] === trustedURL) {
         (event) => {
           const target = event.composedPath()[0];
           if (target?.matches?.('input,textarea,select,[contenteditable=true]')) return;
-          // YouTube owns ad interactions; Space must still activate its focused Skip button.
-          if (document.querySelector('#movie_player.ad-showing,#movie_player.ad-interrupting'))
-            return;
           if (event.metaKey || event.ctrlKey || event.altKey) return;
           const key = event.key.toLowerCase();
+          if (
+            event.isTrusted &&
+            ((key === 'f' && !isAd()) || (key === 'escape' && state.fullscreen))
+          ) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (!event.repeat) action('fullscreen');
+            ui.reveal();
+            return;
+          }
+          // YouTube owns ad interactions; Space must still activate its focused Skip button.
+          if (isAd()) return;
           const commands = {
             ' ': ['toggle'],
             k: ['toggle'],

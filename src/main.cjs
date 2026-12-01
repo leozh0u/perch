@@ -13,7 +13,7 @@ const {
 } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { parseLinks, addItems, recoverBounds } = require('./core.cjs');
+const { parseLinks, addItems, recoverBounds, isAdRequest } = require('./core.cjs');
 const { createStore } = require('./store.cjs');
 
 const testing = process.argv.includes('--perch-test');
@@ -67,6 +67,7 @@ function snapshot(session = active()) {
     currentId: session?.itemId || null,
     media: session?.media || {},
     active: Boolean(session?.itemId),
+    fullscreen: session?.win.isSimpleFullScreen() || false,
     toggleShortcutAvailable,
     muteShortcutAvailable,
     players: playing.map((entry) => ({
@@ -84,6 +85,10 @@ function broadcast() {
     queueWindow.webContents.send('perch-state', snapshot());
 }
 function floating(win) {
+  if (win.isSimpleFullScreen()) {
+    win.setAlwaysOnTop(true, store.state.pinned ? 'screen-saver' : 'pop-up-menu', 1);
+    return;
+  }
   win.setVisibleOnAllWorkspaces(true, {
     visibleOnFullScreen: true,
     skipTransformProcessType: process.platform === 'darwin',
@@ -99,12 +104,22 @@ function send(session, command, value) {
 }
 function reveal(session) {
   if (!session || session.win.isDestroyed()) return;
-  if (process.platform === 'darwin' && app.isHidden()) app.show();
-  session.win.setBounds(recoverBounds(session.win.getBounds(), screen.getAllDisplays()));
+  if (process.platform === 'darwin' && app.isHidden()) {
+    app.show();
+    app.focus({ steal: true });
+  }
+  if (!session.win.isSimpleFullScreen())
+    session.win.setBounds(recoverBounds(session.win.getBounds(), screen.getAllDisplays()));
   floating(session.win);
   session.win.show();
   session.shown = true;
   session.win.moveTop();
+  session.win.focus();
+}
+function exitFullscreen(win) {
+  if (!win.isSimpleFullScreen()) return;
+  win.setSimpleFullScreen(false);
+  floating(win);
 }
 function showPlayers() {
   if (!players.size) createPlayer();
@@ -113,6 +128,7 @@ function showPlayers() {
 function hidePlayer(session) {
   // Native panels can miss show/hide events; keep our own commands synchronous.
   session.shown = false;
+  exitFullscreen(session.win);
   session.win.hide();
 }
 function togglePlayers() {
@@ -121,9 +137,10 @@ function togglePlayers() {
     [...players.values()].some(
       (session) => session.win.isFocused() || (session.shown && session.visibility !== 'hidden'),
     )
-  )
+  ) {
     for (const session of players.values()) hidePlayer(session);
-  else showPlayers();
+    broadcast();
+  } else showPlayers();
 }
 function registerShortcuts() {
   if (!systemUI) return;
@@ -136,8 +153,13 @@ function closePlayer(session) {
   if (!session) return;
   session.autoplay = false;
   send(session, 'pause');
-  if (players.size > 1) session.win.destroy();
-  else hidePlayer(session);
+  if (players.size > 1) {
+    exitFullscreen(session.win);
+    session.win.destroy();
+  } else {
+    hidePlayer(session);
+    broadcast();
+  }
 }
 function secureContents(contents, localOnly = false) {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -166,10 +188,26 @@ function secureContents(contents, localOnly = false) {
     contents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
     contents.session.setPermissionCheckHandler(() => false);
     contents.session.on('will-download', (event) => event.preventDefault());
+    if (!localOnly)
+      contents.session.webRequest.onBeforeRequest(
+        {
+          urls: [
+            '*://*.doubleclick.net/*',
+            '*://*.googlesyndication.com/*',
+            '*://*.googleadservices.com/*',
+            '*://*.youtube.com/*',
+            '*://*.googlevideo.com/videoplayback*',
+          ],
+        },
+        ({ resourceType, url }, callback) =>
+          callback({
+            cancel: store.state.blockAds && resourceType !== 'mainFrame' && isAdRequest(url),
+          }),
+      );
   }
 }
 function createPlayer(home = true) {
-  const anchor = active()?.win.getBounds() || store.state.bounds;
+  const anchor = active()?.win.getNormalBounds() || store.state.bounds;
   const desired =
     players.size && anchor ? { ...anchor, x: anchor.x - 40, y: anchor.y - 40 } : anchor;
   const win = new BrowserWindow({
@@ -246,6 +284,7 @@ function createPlayer(home = true) {
     broadcast();
   });
   const boundsChanged = () => {
+    if (win.isSimpleFullScreen()) return;
     store.state.bounds = win.getBounds();
     persist();
   };
@@ -267,6 +306,7 @@ function createPlayer(home = true) {
   return session;
 }
 function openQueue(settings = false) {
+  for (const { win } of players.values()) exitFullscreen(win);
   if (queueWindow && !queueWindow.isDestroyed()) {
     queueWindow.show();
     queueWindow.focus();
@@ -376,7 +416,7 @@ async function resolveTitle(item) {
 function action(name, value, target = active()) {
   switch (name) {
     case 'drag': {
-      if (!target || !value) break;
+      if (!target || !value || target.win.isSimpleFullScreen()) break;
       if (value.phase === 'end') {
         target.drag = null;
         target.win.setBounds(recoverBounds(target.win.getBounds(), screen.getAllDisplays()));
@@ -390,6 +430,20 @@ function action(name, value, target = active()) {
           Math.round(target.drag.bounds.x + value.x - target.drag.x),
           Math.round(target.drag.bounds.y + value.y - target.drag.y),
         );
+      break;
+    }
+    case 'fullscreen': {
+      if (!target?.itemId || !target.shown || process.platform !== 'darwin') break;
+      const { win } = target;
+      if (win.isSimpleFullScreen()) exitFullscreen(win);
+      else {
+        for (const session of players.values()) exitFullscreen(session.win);
+        target.drag = null;
+        win.setSimpleFullScreen(true);
+        floating(win);
+        win.moveTop();
+      }
+      broadcast();
       break;
     }
     case 'muteAll': {
@@ -436,12 +490,19 @@ function action(name, value, target = active()) {
       persist();
       broadcast();
       break;
+    case 'blockAds':
+      if (typeof value !== 'boolean') break;
+      store.state.blockAds = value;
+      persist();
+      broadcast();
+      break;
     case 'allowTwo': {
       store.state.allowTwo = Boolean(value);
       if (!store.state.allowTwo)
         for (const session of [...players.values()])
           if (session !== target) {
             send(session, 'pause');
+            exitFullscreen(session.win);
             session.win.destroy();
           }
       persist();
@@ -456,6 +517,7 @@ function action(name, value, target = active()) {
       break;
     case 'home': {
       if (!target) break;
+      exitFullscreen(target.win);
       send(target, 'pause');
       target.itemId = null;
       target.generation += 1;
@@ -481,7 +543,7 @@ function action(name, value, target = active()) {
           ].find((item) => !occupied.has(item.id));
           if (replacement)
             playItem(replacement.id, { target: session, revealWindow: session.shown });
-          else if (players.size > 1) session.win.destroy();
+          else if (players.size > 1) closePlayer(session);
           else action('home', undefined, session);
         }
       persist();
@@ -602,7 +664,7 @@ ipcMain.on('media-state', (event, state) => {
   const item = itemFor(session);
   if (item) {
     item.title = session.media.title;
-    item.position = session.media.currentTime;
+    if (state.positionPending !== true) item.position = session.media.currentTime;
   }
   store.state.muted = Boolean(state.muted);
   if (Number.isFinite(state.volume)) {
@@ -648,6 +710,7 @@ app.whenReady().then(() => {
           click: () => {
             let offset = 0;
             for (const session of players.values()) {
+              exitFullscreen(session.win);
               const bounds = recoverBounds(null, [screen.getPrimaryDisplay()]);
               session.win.setBounds({ ...bounds, x: bounds.x - offset, y: bounds.y - offset });
               offset += 40;
@@ -700,6 +763,7 @@ app.whenReady().then(() => {
   registerShortcuts();
   const recover = () => {
     for (const session of players.values()) {
+      if (session.win.isSimpleFullScreen()) continue;
       session.win.setBounds(recoverBounds(session.win.getBounds(), screen.getAllDisplays()));
       floating(session.win);
     }

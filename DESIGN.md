@@ -124,7 +124,7 @@ The player defaults to 480 × 270px and keeps a 16:9 aspect ratio, with a minimu
 
 The home shell places the multiline paste field and Play in one horizontal row, with a short hint and Add to queue beneath. Its main padding is 8px vertically and 20px horizontally. The queue view uses a vertical list with 3px gaps and rows at least 48px high. Titles and source labels truncate on one line; row actions remain alongside them.
 
-The player's top overlay is 54px high, with title, CC, pin, browser, queue and hide controls. Bottom controls use a full-width timeline above a single control row. The default player button is 32 × 32px. Its volume slider expands from zero width to 52px on hover or focus within.
+The player's top overlay is 54px high, with title, CC, pin, browser, queue, fullscreen and hide controls. Bottom controls use a full-width timeline above a single control row. The default player button is 32 × 32px. Its volume slider expands from zero width to 52px on hover or focus within.
 
 At a maximum shell width of 370px, shell padding and queue text widths reduce. At a maximum player width of 390px, row gaps disappear, bottom padding narrows to 8px, buttons become 29px wide, time text reduces and the expanded volume slider becomes 35px wide.
 

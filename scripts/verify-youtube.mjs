@@ -16,8 +16,13 @@ try {
     env: { ...process.env, PERCH_TEST_DATA: directory },
   });
   const page = await application.firstWindow();
+  await application.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true),
+  );
   const diagnostics = [];
   page.on('requestfailed', (request) => {
+    if (request.failure()?.errorText === 'net::ERR_BLOCKED_BY_CLIENT')
+      diagnostics.push({ event: 'ad-request-blocked', host: new URL(request.url()).hostname });
     if (new URL(request.url()).hostname.endsWith('googlevideo.com'))
       diagnostics.push({ event: 'stream-request-failed', error: request.failure()?.errorText });
   });
@@ -82,7 +87,7 @@ try {
   }));
   await fs.writeFile(
     path.join(output, 'youtube-result.json'),
-    JSON.stringify({ played, ...evidence }, null, 2),
+    JSON.stringify({ played, ...evidence, diagnostics }, null, 2),
   );
   console.log(
     JSON.stringify(
@@ -97,6 +102,10 @@ try {
     ),
   );
   if (played) {
+    await page.locator('#perch-player').getByLabel('Playback speed').selectOption('1.5');
+    await page.waitForFunction(
+      () => document.querySelector('#movie_player video.html5-main-video')?.playbackRate === 1.5,
+    );
     await page.evaluate(() => {
       window.__perchMediaLog = [];
       let nextId = 0;

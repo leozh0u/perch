@@ -100,4 +100,18 @@ function timeLabel(value) {
     : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-module.exports = { normalizeSource, parseLinks, addItems, recoverBounds, timeLabel };
+function isAdRequest(url) {
+  const { hostname, pathname, searchParams } = new URL(url);
+  const on = (domain) => hostname === domain || hostname.endsWith(`.${domain}`);
+  return (
+    ['doubleclick.net', 'googlesyndication.com', 'googleadservices.com'].some(on) ||
+    (on('youtube.com') &&
+      (pathname.startsWith('/pagead/') ||
+        ['/api/stats/ads', '/get_midroll_info'].includes(pathname))) ||
+    (on('googlevideo.com') &&
+      pathname === '/videoplayback' &&
+      searchParams.get('source') === 'dclk_video_ads')
+  );
+}
+
+module.exports = { normalizeSource, parseLinks, addItems, recoverBounds, timeLabel, isAdRequest };

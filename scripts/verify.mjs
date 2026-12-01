@@ -38,6 +38,7 @@ execFileSync('ffmpeg', [
   sample,
 ]);
 const sampleBuffer = await fs.readFile(sample);
+let servePreroll = false;
 const server = http.createServer((req, res) => {
   if (req.url === '/download') {
     res.writeHead(200, {
@@ -74,6 +75,12 @@ const server = http.createServer((req, res) => {
     'Content-Type': 'text/html',
     'Content-Security-Policy': "require-trusted-types-for 'script'; trusted-types 'none'",
   });
+  if (servePreroll && req.url === '/first') {
+    res.end(
+      '<!doctype html><title>Perch test video</title><div id="movie_player" class="ad-showing"><video class="html5-main-video" playsinline src="/sample.mp4?ad"></video></div>',
+    );
+    return;
+  }
   res.end(
     `<!doctype html><title>${req.url.includes('second') ? 'Second video' : 'Perch test video'}</title>${noVideo ? '<h1>No video here</h1>' : '<video playsinline src="/sample.mp4"></video>'}`,
   );
@@ -287,7 +294,10 @@ try {
   });
   await check('YouTube ad controls accept native clicks and keyboard input', async () => {
     const overlay = player.locator('#perch-player');
+    await overlay.getByLabel('Playback speed').selectOption('1.5');
+    await overlay.getByLabel('Volume', { exact: true }).fill('0.4');
     const paused = await player.locator('video').evaluate((video) => video.paused);
+    const contentTime = await player.locator('video').evaluate((video) => video.currentTime);
     const url = player.url();
     await player.evaluate(() => {
       const video = document.querySelector('video');
@@ -297,6 +307,9 @@ try {
       site.dataset.skips = '0';
       video.before(site);
       site.append(video);
+      video.playbackRate = 1;
+      video.volume = 0;
+      video.muted = true;
       const native = document.createElement('div');
       native.className = 'ytp-chrome-bottom';
       native.style.cssText = 'position:absolute;bottom:0;left:0;right:0;height:35px';
@@ -309,6 +322,11 @@ try {
         if (!event.isTrusted) return;
         site.dataset.skips = String(Number(site.dataset.skips) + 1);
         site.className = '';
+        setTimeout(() => {
+          video.playbackRate = 1;
+          video.volume = 1;
+          video.muted = site.dataset.skips === '1';
+        }, 25);
       });
       site.append(skip);
     });
@@ -330,11 +348,31 @@ try {
     await player.evaluate(() => document.querySelector('video').dispatchEvent(new Event('ended')));
     await player.waitForTimeout(200);
     assert.equal(player.url(), url, 'An ad ending must not advance the video queue');
+    assert.deepEqual(
+      await player.locator('video').evaluate(({ playbackRate, volume, muted }) => ({
+        playbackRate,
+        volume,
+        muted,
+      })),
+      { playbackRate: 1, volume: 0, muted: true },
+      'Perch must leave ad playback settings to the site',
+    );
     assert.equal(await player.locator('#movie_player').getAttribute('data-skips'), '0');
     await player.evaluate(() => (document.querySelector('#movie_player button').disabled = false));
     await skip.click();
     assert.equal(await player.locator('#movie_player').getAttribute('data-skips'), '1');
+    await player.waitForTimeout(100);
+    await player.waitForFunction(
+      () => {
+        const video = document.querySelector('video');
+        return video.playbackRate === 1.5 && video.volume === 0.4 && !video.muted;
+      },
+      null,
+      { timeout: 4000 },
+    );
     assert.equal(await player.locator('video').evaluate((video) => video.paused), paused);
+    assert.equal(await player.locator('video').evaluate((video) => video.currentTime), contentTime);
+    await overlay.getByRole('button', { name: 'Mute', exact: true }).click();
     await player.evaluate(
       () => (document.querySelector('#movie_player').className = 'ad-interrupting'),
     );
@@ -345,6 +383,12 @@ try {
       'Space must activate the native Skip button',
     );
     assert.equal(await player.locator('video').evaluate((video) => video.paused), paused);
+    await player.waitForTimeout(100);
+    assert.equal(
+      await player.locator('video').evaluate((video) => video.muted),
+      true,
+      'An ad must also preserve an intentional mute',
+    );
     assert.equal(await player.locator('#perch-drag').isVisible(), true);
     assert.equal(await overlay.getByLabel('Video timeline').isVisible(), true);
     await player.evaluate(() => {
@@ -352,6 +396,52 @@ try {
       site.before(site.querySelector('video'));
       site.remove();
     });
+  });
+  await check('fullscreen keeps the same playback and restores size and pin', async () => {
+    if (process.platform !== 'darwin') return;
+    const overlay = player.locator('#perch-player');
+    const fullscreen = overlay.getByRole('button', { name: 'Fullscreen', exact: true });
+    const exit = overlay.getByRole('button', { name: 'Exit fullscreen', exact: true });
+    const panel = () =>
+      application.evaluate(({ BrowserWindow, screen }) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        const bounds = win.getBounds();
+        return {
+          bounds,
+          display: screen.getDisplayMatching(win.getNormalBounds()).bounds,
+          fullscreen: win.isSimpleFullScreen(),
+          pinned: win.isAlwaysOnTop(),
+          resizable: win.isResizable(),
+        };
+      });
+    const playback = () =>
+      player.locator('video').evaluate((video) => ({
+        timeOrigin: performance.timeOrigin,
+        paused: video.paused,
+        time: video.currentTime,
+        rate: video.playbackRate,
+      }));
+    const before = await panel();
+    const media = await playback();
+    await fullscreen.click();
+    await exit.waitFor();
+    const expanded = await panel();
+    assert.equal(expanded.fullscreen, true);
+    assert.equal(expanded.resizable, false);
+    assert.deepEqual(expanded.bounds, before.display);
+    assert.deepEqual(await playback(), media, 'Entering fullscreen must not reload or seek');
+    await application.evaluate(({ app }) => app.emit('activate'));
+    assert.deepEqual((await panel()).bounds, expanded.bounds);
+    await player.keyboard.press('Escape');
+    await fullscreen.waitFor();
+    assert.deepEqual(await panel(), before);
+    assert.deepEqual(await playback(), media);
+    await overlay.getByRole('button', { name: 'Keep on top', exact: true }).click();
+    await player.keyboard.press('f');
+    await exit.click();
+    await fullscreen.waitFor();
+    assert.deepEqual(await panel(), { ...before, pinned: true });
+    await overlay.getByRole('button', { name: 'Keep on top', exact: true }).click();
   });
   await check(
     'captions toggle native text tracks and YouTube controls without pausing',
@@ -795,6 +885,36 @@ try {
     );
     await player.screenshot({ path: path.join(output, 'player.png') });
   });
+  await check('a preroll cannot consume the saved content position', async () => {
+    const video = player.locator('video');
+    const position = await video.evaluate((video) => video.currentTime);
+    assert.ok(position > 10);
+    servePreroll = true;
+    try {
+      await player.reload();
+      await player.waitForFunction(() => document.querySelector('video')?.currentTime > 0);
+      await player.evaluate(() => (document.querySelector('#movie_player').className = ''));
+      await player.waitForTimeout(200);
+      assert.ok((await video.evaluate((video) => video.currentTime)) < 5);
+      await video.evaluate((video) => (video.src = '/sample.mp4?content'));
+      await player.waitForFunction(
+        (saved) => document.querySelector('video')?.currentTime >= saved - 1,
+        position,
+        { timeout: 5000 },
+      );
+    } finally {
+      servePreroll = false;
+    }
+    await player.reload();
+    await player.waitForFunction(() => {
+      const video = document.querySelector('video');
+      return video?.currentTime > 0 && !video.paused;
+    });
+    await player
+      .locator('#perch-player')
+      .getByRole('button', { name: 'Pause', exact: true })
+      .click();
+  });
   await check('next, automatic advance, active removal and empty recovery', async () => {
     await player
       .locator('#perch-player')
@@ -865,6 +985,25 @@ try {
       await player.waitForURL(`${base}/second`);
       assert.equal(application.windows().length, 2, 'Default must replace rather than duplicate');
       await queue.getByRole('button', { name: 'Settings', exact: true }).click();
+      const blockAds = queue.getByLabel('Block ads', { exact: true });
+      assert.equal(await blockAds.isChecked(), true, 'Ad blocking must be on by default');
+      const blocked = await application.evaluate(async ({ session }) => {
+        try {
+          await session
+            .fromPartition('perch-test')
+            .fetch('https://www.youtube.com/pagead/perch-network-test', {
+              signal: AbortSignal.timeout(3000),
+            });
+          return false;
+        } catch (error) {
+          return error.message.includes('ERR_BLOCKED_BY_CLIENT');
+        }
+      });
+      assert.equal(blocked, true, 'The media partition must block recognised ad requests');
+      await blockAds.uncheck();
+      assert.equal((await queue.evaluate(() => window.perch.getState())).blockAds, false);
+      await blockAds.check();
+      assert.equal((await queue.evaluate(() => window.perch.getState())).blockAds, true);
       await queue.getByLabel('Allow two players', { exact: true }).check();
       const secondPromise = application.waitForEvent('window');
       await queue.locator('#links').fill(`${base}/first`);
@@ -1016,8 +1155,11 @@ try {
     );
     await queue.close();
   });
+  assert.deepEqual(errors, []);
+  await application.close();
+  application = null;
   await check(
-    'wake and unlock restore shortcut registrations and preserve hidden players',
+    'wake and unlock restore shortcuts, including hide and reveal from fullscreen',
     async () => {
       const data = await fs.mkdtemp(path.join(os.tmpdir(), 'perch-shortcuts-'));
       let shortcuts;
@@ -1056,42 +1198,50 @@ try {
           assert.equal(result.mute, true, `${event} must restore Option+M`);
           assert.deepEqual(result.events, [], 'Wake must not automatically reveal hidden players');
         }
-        const cycle = await shortcuts.evaluate(
-          ({ globalShortcut, powerMonitor, BrowserWindow, app }) => {
-            const original = globalShortcut.register.bind(globalShortcut),
-              callbacks = {};
-            globalShortcut.register = (key, callback) => {
-              callbacks[key] = callback;
-              return original(key, callback);
-            };
-            powerMonitor.emit('resume');
-            globalShortcut.register = original;
-            globalThis.recoveredShortcutCallbacks = callbacks;
-            const win = BrowserWindow.getAllWindows()[0],
-              events = [];
-            win.on('show', () => events.push('show'));
-            win.on('hide', () => events.push('hide'));
-            if (process.platform === 'darwin') app.hide();
-            callbacks['Alt+Space']();
+        await shortcuts.evaluate(({ globalShortcut, powerMonitor, app }) => {
+          const original = globalShortcut.register.bind(globalShortcut),
+            callbacks = {};
+          globalShortcut.register = (key, callback) => {
+            callbacks[key] = callback;
+            return original(key, callback);
+          };
+          powerMonitor.emit('resume');
+          globalShortcut.register = original;
+          globalThis.recoveredShortcutCallbacks = callbacks;
+          if (process.platform === 'darwin') app.hide();
+        });
+        const toggle = async () => {
+          await shortcuts.evaluate(() => globalThis.recoveredShortcutCallbacks['Alt+Space']());
+          return shortcuts.evaluate(({ BrowserWindow, app }) => {
+            const win = BrowserWindow.getAllWindows()[0];
             return {
-              events,
-              focused: win.isFocused(),
-              hidden: process.platform === 'darwin' && app.isHidden(),
+              visible: win.isVisible(),
+              fullscreen: win.isSimpleFullScreen(),
+              appHidden: process.platform === 'darwin' && app.isHidden(),
             };
-          },
-        );
-        assert.equal(cycle.focused, true);
-        assert.equal(cycle.hidden, false);
-        for (const expectedFocus of [false, true, false, true, false]) {
-          const focused = await shortcuts.evaluate(({ BrowserWindow }) => {
-            globalThis.recoveredShortcutCallbacks['Alt+Space']();
-            return BrowserWindow.getAllWindows()[0].isFocused();
           });
+        };
+        for (const expectedVisibility of [true, false, true, false, true, false]) {
+          const current = await toggle();
+          assert.equal(current.appHidden, false);
           assert.equal(
-            focused,
-            expectedFocus,
+            current.visible,
+            expectedVisibility,
             'Repeated presses must keep alternating hide/reveal',
           );
+        }
+        if (process.platform === 'darwin') {
+          const floating = { visible: true, fullscreen: false, appHidden: false };
+          assert.deepEqual(await toggle(), floating);
+          await home.locator('#links').fill(`${base}/first`);
+          await home.getByRole('button', { name: 'Play', exact: true }).click();
+          await home.waitForFunction(() => document.querySelector('video')?.currentTime > 0);
+          const overlay = home.locator('#perch-player');
+          await overlay.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+          await overlay.getByRole('button', { name: 'Exit fullscreen', exact: true }).waitFor();
+          assert.deepEqual(await toggle(), { ...floating, visible: false });
+          assert.deepEqual(await toggle(), floating);
+          assert.equal(await home.locator('video').evaluate((video) => video.paused), false);
         }
       } finally {
         await shortcuts?.close();
@@ -1099,7 +1249,6 @@ try {
       }
     },
   );
-  assert.deepEqual(errors, []);
   await fs.writeFile(
     path.join(output, 'results.json'),
     JSON.stringify(

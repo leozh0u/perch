@@ -12,4 +12,6 @@ Production packages disable Node execution/environment and inspector fuses and v
 
 Preserve native YouTube ad controls: yield the video surface/bottom controls and keyboard input during ad-showing/ad-interrupting; never auto-skip or alter the site's countdown. Perch is menu-bar-only with one instance per profile. Automated test windows must stay invisible and omit their tray; only explicit native sessions may show test UI. Quit normal Perch before `node scripts/verify-youtube.mjs --visible`, then restore the installed app afterwards so there is only one user-visible instance.
 
+30 November 2026: Leo wants ad blocking on by default. Keep the Settings switch and filter only ad-specific network requests in Perch's media session. Preserve native controls for any ads that play and preserve content speed, volume and mute across ad breaks.
+
 Captions use the source subtitle toggle or standard caption/subtitle text tracks. Preserve metadata tracks, playback state and selected track when toggling. Test late availability, unavailable/ad states and focused C without repeats; public integration check: `node scripts/verify-captions.mjs --visible` with normal Perch quit.
